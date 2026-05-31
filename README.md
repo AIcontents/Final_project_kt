@@ -1,20 +1,80 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Kotlin Custom TCP/HTTP Server Playground
 
-# Run and deploy your AI Studio app
+Данный проект представляет собой полнофункциональный архитектурный прототип backend-сервиса на языке Kotlin с ручной низкоуровневой реализацией HTTP-протокола поверх TCP-сокетов (без использования готовых фреймворков вроде Ktor, Spring Boot или Micronaut), а также модуль интерактивного дашборда-песочницы (React + Tailwind CSS) для отладки, мониторинга трафика и аудита файловой БД в реальном времени.
 
-This contains everything you need to run your app locally.
+---
 
-View your app in AI Studio: https://ai.studio/apps/cf15d677-b5e4-4daa-8c8b-9aec0c44b450
+## Архитектура проекта
 
-## Run Locally
+Проект разделен на две основные части:
+1. **Kotlin Backend (`/kotlin-backend`)** — ядро сервера, реализующее многопоточную обработку TCP-соединений, парсинг HTTP-запросов, роутинг, бизнес-логику и файловое персистентное хранилище.
+2. **Web Sandbox Dashboard (`/src`, `/server.ts`)** — веб-интерфейс разработчика для симуляции HTTP-запросов клиентов, просмотра логов и состояния хранилища.
 
-**Prerequisites:**  Node.js
+### Многоуровневая архитектура бэкенда (Kotlin)
 
+Бэкенд спроектирован с разделением ответственности по чистой архитектуре (Clean Architecture):
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+*   **Layer 1: TCP Server (`com.example.server`)**
+    *   `TcpServer` — слушает входящие порты, принимает подключения (Socket), распределяет их в пул потоков (Thread Pool) для обеспечения параллельной обработки и многопоточности.
+    *   `HttpRequestParser` & `HttpResponse` — разбирают текстовый поток TCP-ввода в структурированный HTTP-запрос (метод, путь, заголовки, тело) и собирают HTTP-ответ согласно спецификации RFC.
+*   **Layer 2: Controller & Router (`com.example.controller`)**
+    *   `Router` — маршрутизирует HTTP-запросы в зависимости от метода (GET, POST, DELETE) и пути, проверяет права доступа на основе Bearer токенов.
+*   **Layer 3: Service (`com.example.service`)**
+    *   `AuthService` — отвечает за регистрацию пользователей, хеширование паролей (SHA-256) и проверку токенов сессий.
+    *   `MessageService` — валидирует и обрабатывает публикации и удаления сообщений.
+*   **Layer 4: Repository (`com.example.repository`)**
+    *   `UserRepository`, `SessionRepository`, `MessageRepository` — обеспечивают сохранение и чтение списков объектов из локальных JSON-файлов для реализации персистентности данных.
+
+---
+
+## API Эндпоинты
+
+Сервер поддерживает следующие эндпоинты (с префиксом `/api`):
+
+| Метод | Путь | Описание | Авторизация |
+| :--- | :--- | :--- | :--- |
+| **POST** | `/api/register` | Регистрация нового пользователя | Не требуется |
+| **POST** | `/api/login` | Аутентификация, выдача Bearer-токена сессии | Не требуется |
+| **GET** | `/api/messages` | Получение списка всех опубликованных сообщений | Требуется токен |
+| **POST** | `/api/messages` | Публикация нового текстового сообщения | Требуется токен |
+| **DELETE**| `/api/messages/{id}` | Удаление собственного сообщения по его ID | Требуется токен |
+
+---
+
+## Файловая База Данных (JSON)
+
+Все данные персистентно записываются в директорию `data/`:
+*   `users.json` — содержит логины пользователей и SHA-256 хеши их паролей.
+*   `sessions.json` — активные пользовательские токены авторизации.
+*   `messages.json` — опубликованные текстовые сообщения с авторами и временем создания.
+*   `server.log` — текстовый журнал всех обработанных запросов в формате `YYYY-MM-DDTHH:mm:ss METHOD PATH USER STATUS`.
+
+---
+
+## Запуск проекта локально
+
+### 1. Требования
+*   **JDK 17** или выше.
+*   **Node.js v18** или выше (для работы панели мониторинга).
+
+### 2. Запуск Kotlin бэкенда
+Перейдите в директорию `kotlin-backend/` и запустите задачу run через Gradle Wrapper:
+```bash
+cd kotlin-backend
+./gradlew run
+```
+Сервер запустится на порту `8080` по умолчанию.
+
+### 3. Запуск веб-панели управления
+Из корневой директории проекта установите зависимости и запустите сервер веб-разработки:
+```bash
+npm install
+npm run dev
+```
+После запуска откройте браузер по адресу, указанному в консоли (обычно `http://localhost:3000`).
+
+---
+
+## Стек технологий
+*   **Backend:** Kotlin, Gradle Kotlin DSL, Java Socket API (TCP), Multi-threading, SHA-256 Cryptography, JSON serialization.
+*   **Frontend-панель:** React, TypeScript, Tailwind CSS, Lucide icons, Motion (анимации), Express (proxy).
